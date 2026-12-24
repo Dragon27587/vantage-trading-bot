@@ -43,6 +43,7 @@ input[type=file]{padding:7px;color:var(--text);border:1px dashed #556983;border-
 <div class="role"><strong>Marktonderzoek</strong><p>Onderzoekt historische gegevens, signalen en testhypotheses.</p><span class="status">Niet gekoppeld</span></div>
 <div class="role"><strong>Risicobeheer</strong><p>Toetst virtueel risicobudget, kosten en limieten.</p><span class="status">Niet gekoppeld</span></div>
 <div class="role"><strong>Backtesting</strong><p>Meet hypothetische resultaten inclusief gemodelleerde kosten.</p><span class="status">Niet gekoppeld</span></div>
+<div class="role"><strong>Optimalisatie &amp; monitoring</strong><p>Vergelijkt historische testinstellingen en controleert paper-resultaten. De geplande uurcontroles lopen buiten dit dashboard; hier zijn geen resultaten daarvan gekoppeld.</p><span class="status">Monitorresultaten niet gekoppeld</span></div>
 <div class="role"><strong>Veiligheid &amp; kwaliteit</strong><p>Controleert isolatie, afwijzingen en testdekking.</p><span class="status">Niet gekoppeld</span></div>
 <div class="role"><strong>Dashboard &amp; rapportage</strong><p>Toont uitsluitend ingevoerde lokale testgegevens.</p><span class="status" id="report-role">Lokaal · geen rapport</span></div>
 </div>
@@ -73,6 +74,7 @@ const cards = [
  ["Virtueel risicobudget","—","geen gegarandeerde verlieslimiet"],
  ["Boekhoudkundig P&L","—","geen bewezen rendement"],
  ["Geaccepteerde signalen","—","geen markttransacties"],
+ ["Gesimuleerde fills","—","geen echte orders"],
  ["Engine-stopstatus","—","alleen importstatus"]
 ];
 let loadVersion = 0;
@@ -98,6 +100,7 @@ function blank(message, error=false){
  el("ledger-table").hidden=true;
  el("ledger-note").textContent="Geen beslissingsrapport geladen. Geaccepteerde signalen zijn géén uitgevoerde transacties.";
 }
+function validCount(value){return Number.isSafeInteger(value)&&value>=0;}
 function validatePaper(report){
  if (!report || typeof report!=="object" || Array.isArray(report) ||
      report.mode!=="paper" || report.live_orders_enabled!==false) {
@@ -106,7 +109,12 @@ function validatePaper(report){
  if (!finite(report.starting_balance)||report.starting_balance<=0 ||
      !finite(report.balance)||!finite(report.pnl)||!finite(report.risk_budget) ||
      report.risk_budget<0 || !finite(report.risk_fraction)||report.risk_fraction<0||report.risk_fraction>1 ||
-     !Number.isSafeInteger(report.trade_count)||report.trade_count<0 ||
+     !(validCount(report.accepted_signal_count)||validCount(report.trade_count)) ||
+     ("accepted_signal_count" in report && !validCount(report.accepted_signal_count)) ||
+     ("trade_count" in report && (!validCount(report.trade_count) ||
+       ("accepted_signal_count" in report && report.trade_count!==report.accepted_signal_count))) ||
+     ("simulated_fill_count" in report && !validCount(report.simulated_fill_count)) ||
+     ("allowed_symbol" in report && report.allowed_symbol!=="XAUUSD") ||
      typeof report.halted!=="boolean" ||
      !Array.isArray(report.decisions)) {
   throw new Error("Dit JSON-bestand bevat geen volledig paper-engine snapshot.");
@@ -117,9 +125,10 @@ function renderPaper(report,name){
  renderCards([
   ["Startkapitaal",money(report.starting_balance),"gerapporteerd virtueel"],
   ["Virtueel saldo",money(report.balance),"paper-boekhouding"],
-  ["Virtueel risicobudget",money(report.risk_budget),fraction(report.risk_fraction)+" van virtueel saldo; geen garantie"],
+  ["Virtueel risicobudget",money(report.risk_budget),fraction(report.risk_fraction)+" van virtueel saldo; "+(report.risk_budget_enforced===false?"niet afgedwongen":"geen garantie")],
   ["Boekhoudkundig P&L",money(report.pnl),"geen fill-model geverifieerd"],
-  ["Geaccepteerde signalen",integer(report.trade_count),"geen markttransacties"],
+  ["Geaccepteerde signalen",integer(report.accepted_signal_count??report.trade_count),"geen markttransacties"],
+  ["Gesimuleerde fills",integer(report.simulated_fill_count),"expliciet aantal uit rapport; geen echte orders"],
   ["Engine-stopstatus",report.halted?"Gepauzeerd":"Niet gepauzeerd","status uit bestand"]
  ]);
  el("report-type").textContent="Paper snapshot";
