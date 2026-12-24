@@ -10,7 +10,7 @@ from threading import RLock
 from typing import Any
 import uuid
 
-STARTING_BALANCE = 1000.0
+STARTING_BALANCE = 100.0
 MAX_RISK_FRACTION = 0.05
 
 @dataclass
