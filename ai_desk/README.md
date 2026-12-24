@@ -6,7 +6,7 @@ This package is deliberately isolated from the existing Vantage webhook and Meta
 
 - No MetaApi import, credentials, or broker connection.
 - No live order methods or network calls.
-- Paper engine starts with a virtual EUR 1,000 balance.
+- Paper engine starts with a virtual EUR 100 balance.
 - Risk budget is displayed as 5% of the current virtual balance; it is a cap, not a guarantee of loss limitation.
 - Signals require `approved: true` and are only written to an in-memory paper ledger.
 - Accepted signals have zero P&L until a real historical/live market-data adapter and tested fill model are added. No random returns are fabricated.
