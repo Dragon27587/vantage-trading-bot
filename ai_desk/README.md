@@ -1,22 +1,34 @@
-# AI Trading Desk — isolated paper prototype
+# AI Trading Desk — isolated XAUUSD paper research
 
-This package is deliberately isolated from the existing Vantage webhook and MetaApi execution path.
+This package is deliberately isolated from the existing Vantage webhook and MetaApi execution path. The €100 starting balance is virtual. It is not production-ready and cannot place live orders.
 
-## Safety properties
+## Specialist workflow
 
-- No MetaApi import, credentials, or broker connection.
-- No live order methods or network calls.
-- Paper engine starts with a virtual EUR 100 balance.
-- Risk budget is displayed as 5% of the current virtual balance; it is a cap, not a guarantee of loss limitation.
-- Signals require `approved: true` and are only written to an in-memory paper ledger.
-- Accepted signals have zero P&L until a real historical/live market-data adapter and tested fill model are added. No random returns are fabricated.
+| Role | Responsibility | Component |
+|---|---|---|
+| Data | Verify historical XAUUSD and contemporaneous EUR/USD quotes, provenance and quality | Authorized offline CSV input |
+| Quantitative research | Chronological historical simulation, explicit modeled costs, performance reporting | `backtest.py` / [BACKTEST.md](BACKTEST.md) |
+| Risk | Reject incomplete inputs, estimate hypothetical loss including costs, round volume down | `risk.py` |
+| Security/QA | Validate signals and inputs, halt and preserve paper isolation, regression tests | `paper_engine.py`, `test_*.py` |
+| Dashboard | Inspect local paper and backtest JSON reports, never fabricate metrics | `dashboard.html` |
+| Optimization | Evaluate bounded research candidates on chronological splits and monitor new paper evidence | Separate offline optimizer and scheduled project checks |
 
-## Current limitations
+The ledger accepts only XAUUSD signals with explicit approval; it does not simulate fills. It displays the existing 5% risk-budget setting (€5 at €100) but does not enforce that budget. The separate risk calculator uses explicit hypothetical instrument and cost inputs; it is not integrated into the cash-funded research backtest, and actual broker limits have not been verified.
 
-This is a backend foundation, not a production trading system. State is in memory and resets on restart. There is no database, authentication, market data, backtesting, webhook route, or deployment wiring yet. Do not connect this module to the production webhook until a separate reviewed integration is implemented.
-
-## Local smoke test
+## Run locally (Python 3.10+)
 
 ```bash
-python -c "from ai_desk.paper_engine import PaperEngine; e=PaperEngine(); print(e.snapshot())"
+python -m unittest discover -s ai_desk -p 'test_*.py' -v
+python -c "from ai_desk.paper_engine import PaperEngine; import json; print(json.dumps(PaperEngine().snapshot()))"
+python -m ai_desk.backtest --help
 ```
+
+Open `dashboard.html` locally and import the ledger snapshot or the backtest JSON. See [BACKTEST.md](BACKTEST.md) for the exact CSV and cost assumptions. Only use historical data you have permission to access. Never put proprietary datasets or account credentials into this public repository.
+
+## Research and release guardrails
+
+- No MetaApi imports, credentials, network calls, real order methods or production webhook integration.
+- Keep the draft branch separate from production; no merge or deployment as part of these experiments.
+- Evaluate bounded research variants on chronological data; preserve a final untouched holdout and compare to no-trade and baseline results. Record costs, drawdown and insufficient trade counts. A synthetic unit test is not a market backtest or profitability proof.
+- Ledger state is in memory and resets on restart. The offline baseline does not model broker CFD minimum size, margin, financing, or stop-loss and cannot establish Vantage execution feasibility.
+- Results are hypothetical, not investment recommendations or guaranteed returns.
