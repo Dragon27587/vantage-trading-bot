@@ -6,6 +6,7 @@ These tests do not contact a broker, exchange, webhook, or market-data service.
 from __future__ import annotations
 
 import ast
+from collections import UserDict
 import inspect
 import unittest
 
@@ -25,13 +26,18 @@ class PaperEngineTests(unittest.TestCase):
         self.assertEqual(s["balance"], 100.0)
         self.assertEqual(s["risk_fraction"], 0.05)
         self.assertEqual(s["risk_budget"], 5.0)
+        self.assertIs(s["risk_budget_enforced"], False)
+        self.assertEqual(s["allowed_symbol"], "XAUUSD")
+        self.assertEqual(s["accepted_signal_count"], 0)
+        self.assertEqual(s["simulated_fill_count"], 0)
         self.assertEqual(s["pnl"], 0.0)
         self.assertEqual(s["trade_count"], 0)
         self.assertIs(s["halted"], False)
 
-    def test_custom_balance_and_invalid_nonpositive_balances(self):
+    def test_custom_balance_and_invalid_balances(self):
         self.assertEqual(paper_engine.PaperEngine(200).snapshot()["risk_budget"], 10.0)
-        for balance in (0, -100):
+        for balance in (0, -100, True, False, float("nan"), float("inf"),
+                        float("-inf"), None, "100", 10 ** 400):
             with self.subTest(balance=balance):
                 with self.assertRaises(ValueError):
                     paper_engine.PaperEngine(balance)
@@ -51,15 +57,42 @@ class PaperEngineTests(unittest.TestCase):
             {**self.valid, "symbol": ""},
             {**self.valid, "symbol": " "},
             {**self.valid, "symbol": "A" * 33},
+            {**self.valid, "symbol": "EURUSD"},
+            {**self.valid, "symbol": "XAU/USD"},
+            {**self.valid, "symbol": None},
+            {**self.valid, "symbol": 123},
+            {**self.valid, "symbol": []},
+            {**self.valid, "symbol": True},
+            {"action": "BUY", "approved": True},
             {**self.valid, "action": ""},
             {**self.valid, "action": "HOLD"},
             {**self.valid, "action": "INVALID"},
+            {**self.valid, "action": None},
+            {**self.valid, "action": 123},
+            {"symbol": "XAUUSD", "approved": True},
         ):
             with self.subTest(payload=payload):
                 self.assertIs(self.engine.evaluate(payload)["accepted"], False)
         d = self.engine.evaluate({"symbol": " xauusd ", "action": " sell ", "approved": True})
         self.assertIs(d["accepted"], True)
         self.assertEqual((d["symbol"], d["action"]), ("XAUUSD", "SELL"))
+
+    def test_nonmapping_payloads_are_logged_as_rejected(self):
+        for payload in (None, [], "XAUUSD", 100, True):
+            with self.subTest(payload=payload):
+                d = self.engine.evaluate(payload)
+                self.assertIs(d["accepted"], False)
+                self.assertEqual(d["reason"], "Payload must be a mapping")
+        self.assertEqual(self.engine.snapshot()["accepted_signal_count"], 0)
+        self.assertIs(self.engine.evaluate(UserDict(self.valid))["accepted"], True)
+
+    def test_invalid_halt_input_does_not_change_state(self):
+        self.engine.set_halt(True)
+        for value in (None, 0, "false", []):
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError):
+                    self.engine.set_halt(value)
+                self.assertIs(self.engine.snapshot()["halted"], True)
 
     def test_halt_blocks_approved_paper_signal(self):
         self.assertIs(self.engine.set_halt(True)["halted"], True)
@@ -79,8 +112,11 @@ class PaperEngineTests(unittest.TestCase):
         self.assertEqual(first["simulated_pnl"], 0.0)
         self.assertEqual(second["simulated_pnl"], 0.0)
         s = self.engine.snapshot()
-        # trade_count counts accepted paper records at this prototype stage.
+        # Legacy trade_count is an alias for accepted signals, not fills.
         self.assertEqual(s["trade_count"], 2)
+        self.assertEqual(s["accepted_signal_count"], 2)
+        self.assertEqual(s["simulated_fill_count"], 0)
+        self.assertIs(s["risk_budget_enforced"], False)
         self.assertEqual(s["balance"], 100.0)
         self.assertEqual(s["pnl"], 0.0)
         self.assertIs(s["live_orders_enabled"], False)
