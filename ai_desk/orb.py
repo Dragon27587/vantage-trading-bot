@@ -102,6 +102,9 @@ def simulate(bars, range_minutes, config=Config()):
                 if side * (q.open - stop) <= 0:
                     exit_mid, reason = q.open, "stop_gap"
                     break
+                if side * (q.open - target) >= 0:
+                    exit_mid, reason = target, "target_gap_conservative"
+                    break
                 stop_hit = q.low <= stop if side == 1 else q.high >= stop
                 target_hit = q.high >= target if side == 1 else q.low <= target
                 if stop_hit:
@@ -141,7 +144,14 @@ def simulate(bars, range_minutes, config=Config()):
         peak = max(peak, cash)
         dd = max(dd, (peak-cash)/peak*100)
     pf = profit/loss if loss > 0 else None
-    return {"range_minutes": range_minutes, "config": asdict(c), "trade_count": len(trades),
+    per_session = {}
+    for name, *_ in SESSIONS:
+        subset = [t for t in trades if t["session"] == name]
+        gains = math.fsum(t["pnl_eur"] for t in subset if t["pnl_eur"] > 0)
+        losses = -math.fsum(t["pnl_eur"] for t in subset if t["pnl_eur"] < 0)
+        per_session[name] = {"trade_count": len(subset), "net_pnl": gains-losses,
+                             "profit_factor": gains/losses if losses > 0 else None}
+    return {"per_session": per_session, "range_minutes": range_minutes, "config": asdict(c), "trade_count": len(trades),
             "gross_profit_eur": profit, "gross_loss_eur": loss, "profit_factor": pf,
             "net_pnl": profit-loss, "ending_balance": cash, "closed_trade_drawdown_pct": dd,
             "mean_net_r": math.fsum(t["net_r"] for t in trades)/len(trades) if trades else None,
