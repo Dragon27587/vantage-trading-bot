@@ -33,6 +33,16 @@ class Tests(unittest.TestCase):
         r=m.simulate(bars(datetime(2026,1,5,0,tzinfo=timezone.utc),missing=1),30)
         self.assertEqual(r["trade_count"],0)
         self.assertEqual(r["incomplete_sessions"],1)
+    def test_target_gap_before_later_stop(self):
+        rows=bars(datetime(2026,1,5,0,tzinfo=timezone.utc))
+        stamp=rows[2].timestamp
+        rows[2]=Bar(stamp,104,108,103,107,1,1)
+        rows[3]=Bar(stamp+timedelta(minutes=15),118,119,97,100,1,1)
+        r=m.simulate(rows,15,m.Config(1,0,0,0))
+        self.assertEqual(r["trades"][0]["exit_reason"],"target_gap_conservative")
+        self.assertEqual(r["net_pnl"],12)
+        self.assertEqual(r["per_session"]["Tokyo"]["trade_count"],1)
+
     def test_costs(self):
         r=m.simulate(bars(datetime(2026,1,5,0,tzinfo=timezone.utc),dual=False),15,m.Config(1,1,.1,.01))
         self.assertAlmostEqual(r["net_pnl"],10.78)
