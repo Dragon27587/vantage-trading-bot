@@ -24,3 +24,20 @@ Virtual start €100, fixed illustrative quantity 0.01 **ounce** (not lot), $1/o
 | 60m | 29 | 0.3808 | -1.4295 | 21 | 0.2918 | -1.4503 |
 
 No candidate passed; holdout not evaluated. This is a negative result, not a basis for live-order recommendations. Continuing to search the same sample until a desired profit factor appears would be overfitting. Further hypotheses should use genuinely new data and independently defined tests.
+
+## Additional September development sample (unchanged model)
+
+The earlier disjoint HistData sample is additional development evidence, not a later holdout. Strict 15m prior-FX (30 seconds) normalizer, no gaps filled: 6,521,513 gold ticks, 1,389,506 FX ticks, 2,015 nonempty bars, 76 drops, 1,939 paired bars. CSV SHA256 `3f5eb52cafc9084b0dcc5a930c5e2cb08b23b2626610618f5e69799afb5e9a0c`. UTC September 1 05:15–October 1 04:45; training ends September 18 13:15 and validation starts 13:30. Same costs / €100 / range configurations as October, not re-fit.
+
+| Range | Train trades | Train PF | Train net EUR | Validation trades | Validation PF | Validation net EUR |
+| --: | --: | --: | --: | --: | --: | --: |
+| 15m | 34 | 1.0552 | +0.1106 | 22 | 0.4855 | -0.9611 |
+| 30m | 34 | 0.9962 | -0.0083 | 22 | 0.3832 | -1.1372 |
+| 60m | 33 | 0.4748 | -1.5665 | 21 | 0.4564 | -0.9396 |
+
+Validation PF per session (Tokyo/London/New York):
+- 15m: 0.2582 / 0.5829 / 0.5741
+- 30m: 0.2336 / 0.4260 / 0.4703
+- 60m: 0.2840 / 0.5636 / 0.5228
+
+No candidate passed in either sample; no reserved holdout used. The model now reports per-session metrics; the gate uses aggregate trade count across all sessions, not a per-session sample minimum. QA correction handles an observed open beyond target conservatively at target before subsequent intrabar ambiguity, not credited as a better opening price. Regression tests (31 existing plus 6 ORB) all passed; October output was unchanged on correction.
