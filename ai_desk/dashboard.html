@@ -19,6 +19,7 @@ h1{font-size:clamp(25px,4vw,36px);line-height:1.15;margin:7px 0 8px;letter-spaci
 input[type=file]{padding:7px;color:var(--text);border:1px dashed #556983;border-radius:7px;max-width:100%;display:block}input::file-selector-button,button{background:#20344f;color:var(--text);border:1px solid #5878a3;padding:8px 11px;border-radius:7px;cursor:pointer;font:inherit}button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:3px}input::file-selector-button{margin-right:9px}
 .controls{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:12px 0}.error{color:#ffb1b1}table{width:100%;font-size:13px;border-collapse:collapse;min-width:620px}th{text-align:left;color:var(--muted);font-weight:600}th,td{border-bottom:1px solid var(--edge);padding:10px 8px;vertical-align:top}td:last-child{overflow-wrap:anywhere}.table-wrap{overflow:auto}footer{margin-top:25px;color:var(--muted);font-size:12px}.sr-only{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;clip-path:inset(50%);border:0}
 @media(max-width:600px){main{padding:18px 14px 34px}.panel{padding:15px}.metric strong{font-size:23px}}
+.demo-panel{border-color:#695d88;background:linear-gradient(140deg,#1d2339,#131e30 60%)}.demo-label{display:inline-block;color:#d9cfff;font-size:12px;font-weight:650;letter-spacing:.08em}.demo-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0}.demo-case{border:1px solid #495271;border-radius:12px;background:#101a2a;min-width:0}.demo-case summary{cursor:pointer;padding:14px;min-height:48px;color:var(--text);font-weight:650}.demo-case summary:focus-visible{outline:2px solid var(--gold);outline-offset:3px}.demo-case summary small{display:block;font-weight:400;padding-left:17px}.trace{list-style:none;padding:0 14px 14px;margin:0;counter-reset:step}.trace li{counter-increment:step;position:relative;padding:11px 0 11px 35px;border-top:1px solid var(--edge);overflow-wrap:anywhere}.trace li::before{content:counter(step);position:absolute;left:0;top:11px;width:24px;height:24px;border:1px solid #596681;border-radius:50%;display:grid;place-items:center;color:#d9cfff;font-size:12px}.trace strong{display:block;font-size:13px}.trace span{font-size:13px;color:var(--muted)}.chip{display:inline-block;padding:5px 9px;border-radius:7px;font-size:12px;font-weight:650}.chip-reject{background:#38301d;color:#ffe4a8}.chip-example{background:#183c3c;color:#b1efe1}.demo-opt{display:flex;gap:12px;align-items:flex-start;border-top:1px solid #495271;padding-top:14px;flex-wrap:wrap}.demo-opt div{flex:1;min-width:0}.demo-opt p{margin:4px 0 0}.demo-opt strong{color:#d9cfff}@media(max-width:600px){.demo-grid{grid-template-columns:minmax(0,1fr)}}
 </style>
 </head>
 <body>
@@ -27,7 +28,7 @@ input[type=file]{padding:7px;color:var(--text);border:1px dashed #556983;border-
 <div><div class="kicker">AI TRADING DESK / ONDERZOEK</div><h1>€100 Gold Challenge</h1><p class="muted">XAUUSD · specialistenteam · lokale analyse</p></div>
 <span class="badge">PAPER-ONLY · GEEN LIVE ORDERS</span>
 </header>
-<div class="notice"><strong>Geen aangetoonde winst of echte orders.</strong> Dit dashboard leest uitsluitend een door jou lokaal gekozen JSON-bestand. Er is geen marktfeed, brokerkoppeling, automatische orderuitvoering of extern dataverkeer.</div>
+<div class="notice"><strong>Geen aangetoonde winst of echte orders.</strong> Dit dashboard toont een vast fictief workflowvoorbeeld en leest een door jou lokaal gekozen JSON-bestand. Er is geen marktfeed, brokerkoppeling, automatische orderuitvoering of extern dataverkeer.</div>
 <section class="panel" aria-labelledby="metrics-heading">
 <div class="panel-head"><h2 id="metrics-heading">Challenge-overzicht</h2><span class="muted" id="report-type">Nog geen rapport geladen</span></div>
 <p class="muted" id="metric-note">Het ingestelde startkapitaal is €100. Overige waarden blijven leeg tot een paper-rapport is geladen.</p>
@@ -35,6 +36,37 @@ input[type=file]{padding:7px;color:var(--text);border:1px dashed #556983;border-
 <div class="controls"><label class="sr-only" for="report-file">Lokaal JSON-rapport kiezen</label><input id="report-file" type="file" accept=".json,application/json"><button type="button" id="clear-report">Rapport wissen</button></div>
 <p id="source" role="status" aria-live="polite">Kies een JSON-export van de paper-engine of historische backtest.</p>
 <small>De gegevens worden alleen in dit tabblad verwerkt. Een import is geen controle van beleggersdata of behaald rendement.</small>
+</section>
+<section class="panel demo-panel" aria-labelledby="demo-heading">
+<div class="demo-label">SYNTHETISCHE DEMO · GEEN MARKTDATA</div>
+<h2 id="demo-heading">Zo loopt een beslissing door het team</h2>
+<p class="muted">Twee vaste fictieve voorbeelden op €100 virtueel startkapitaal. Open de stappen voor het beslislogboek. Dit is een uitleg van de workflow, geen draaiende engine, handelsadvies of prestatiemeting. De voorbeelden tellen niet mee in het Challenge-overzicht of het paper-journaal.</p>
+<div class="demo-grid">
+<details class="demo-case" open id="demo-reject">
+<summary>Voorbeeld A <span class="chip chip-reject">Afgewezen</span><small>Fictieve minimumpositie te duur</small></summary>
+<ol class="trace">
+<li><strong>Scanner</strong><span>Ontvangt een verzonnen testsignaal voor XAUUSD.</span></li>
+<li><strong>Risk Check</strong><span>Illustratief budget: 5% × €100 = €5. Geen gegarandeerde verlieslimiet.</span></li>
+<li><strong>Sizer</strong><span>Fictieve minimumpositie heeft een geschat verlies van €7 inclusief voorbeeldkosten. €7 &gt; €5: afwijzen. Geen brokerspecificatie.</span></li>
+<li><strong>Executor</strong><span>Geblokkeerd. Geen gesimuleerde fill en geen echte order.</span></li>
+<li><strong>Logger</strong><span>Voorbeeld A · reden: minimumrisico boven budget · 0 demo-fills.</span></li>
+</ol>
+</details>
+<details class="demo-case" id="demo-fill">
+<summary>Voorbeeld B <span class="chip chip-example">Fictieve fill</span><small>Losse illustratie van een simulatie</small></summary>
+<ol class="trace">
+<li><strong>Scanner</strong><span>Ontvangt een ander verzonnen testsignaal. Geen koers of tijdstip uit de markt.</span></li>
+<li><strong>Risk Check</strong><span>Illustratief budget: €5. Een verzonnen risicoschatting van €3 inclusief voorbeeldkosten past binnen dit voorbeeldbudget.</span></li>
+<li><strong>Sizer</strong><span>Voor dit voorbeeld is een fictieve positie mogelijk. Er wordt geen brokerlot of ordergrootte berekend.</span></li>
+<li><strong>Executor</strong><span>Toont één vooraf ingevulde, gesimuleerde fill als illustratie. Geen uitvoering of saldoverandering.</span></li>
+<li><strong>Logger</strong><span>Voorbeeld B · 1 fictieve demo-fill · geen gemeten resultaat.</span></li>
+</ol>
+</details>
+</div>
+<div class="demo-opt">
+<span class="chip chip-reject">Geen kandidaat</span>
+<div><strong>Optimalisatie · onderzoeksstand 25 december 2026</strong><p class="muted">De vier geteste varianten kwamen niet door de validatie op de nieuwe novemberdata. De gereserveerde holdout is niet geëvalueerd. Dit is een gedateerde onderzoeksstand, geen monitorfeed. De fictieve voorbeelden hierboven zijn geen bewijs van winst en worden niet gebruikt voor strategie-selectie.</p></div>
+</div>
 </section>
 <section class="panel" aria-labelledby="roles-heading">
 <h2 id="roles-heading">Specialistenteam</h2>
@@ -45,7 +77,7 @@ input[type=file]{padding:7px;color:var(--text);border:1px dashed #556983;border-
 <div class="role"><strong>Backtesting</strong><p>Meet hypothetische resultaten inclusief gemodelleerde kosten.</p><span class="status">Niet gekoppeld</span></div>
 <div class="role"><strong>Optimalisatie &amp; monitoring</strong><p>Vergelijkt historische testinstellingen en controleert paper-resultaten. De geplande uurcontroles lopen buiten dit dashboard; hier zijn geen resultaten daarvan gekoppeld.</p><span class="status">Monitorresultaten niet gekoppeld</span></div>
 <div class="role"><strong>Veiligheid &amp; kwaliteit</strong><p>Controleert isolatie, afwijzingen en testdekking.</p><span class="status">Niet gekoppeld</span></div>
-<div class="role"><strong>Dashboard &amp; rapportage</strong><p>Toont uitsluitend ingevoerde lokale testgegevens.</p><span class="status" id="report-role">Lokaal · geen rapport</span></div>
+<div class="role"><strong>Dashboard &amp; rapportage</strong><p>Toont ingevoerde lokale testgegevens met een apart, fictief workflowvoorbeeld.</p><span class="status" id="report-role">Lokaal · geen rapport</span></div>
 </div>
 </section>
 <section class="panel" aria-labelledby="ledger-heading">
