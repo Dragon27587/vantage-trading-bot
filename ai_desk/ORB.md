@@ -41,3 +41,18 @@ Validation PF per session (Tokyo/London/New York):
 - 60m: 0.2840 / 0.5636 / 0.5228
 
 No candidate passed in either sample; no reserved holdout used. The model now reports per-session metrics; the gate uses aggregate trade count across all sessions, not a per-session sample minimum. QA correction handles an observed open beyond target conservatively at target before subsequent intrabar ambiguity, not credited as a better opening price. Regression tests (31 existing plus 6 ORB) all passed; October output was unchanged on correction.
+
+
+## Cost and sample-size diagnostic (27 December 2026)
+
+This is reporting-only, using the identical already-seen October trade paths and fixed configurations above. No variant was fitted, no new holdout opened, and original trade records and metrics were equality-checked against the prior implementation. The September data were not accessible locally in this run; the prior results above remain unchanged.
+
+| Range | Train before costs EUR | Train costs EUR | Train net EUR | Validation before costs EUR | Validation costs EUR | Validation net EUR |
+| --: | --: | --: | --: | --: | --: | --: |
+| 15m | -0.1997 | 0.9824 | -1.1821 | -0.8335 | 0.7375 | -1.5710 |
+| 30m | -0.2747 | 0.9517 | -1.2264 | -1.1537 | 0.7374 | -1.8912 |
+| 60m | -0.5391 | 0.8904 | -1.4295 | -0.8051 | 0.6452 | -1.4503 |
+
+Even before hypothetical costs, all three October validation paths lost money. Costs make the losses larger; this is development diagnosis, not live profitability evidence. Per-trade and per-session metrics now also report before-cost price-difference P&L, modeled costs and net P&L using exactly the same mid entry/exit and exit FX. Modeled drag is (spread + 2 × slippage) × quantity × exit FX + 2 × flat commission. Legacy gross_profit_eur and gross_loss_eur are sums of NET winning trades and absolute losing trades respectively; explicit aliases net_winning_pnl_eur and net_losing_pnl_abs_eur clarify this without changing PF or gates. For a synthetic 1 oz, FX=1 path with €12 before-cost P&L, modeled costs are €1.22 and net P&L €10.78.
+
+The coverage-only preflight (Python API: preflight(bars, range_minutes)) evaluates bounded session windows, complete non-flat opening ranges, and contiguous first possible signal/entry bars, not actual breakouts or returns. It returns an upper bound because each eligible session can have at most one simulated trade. A sufficient bound does not guarantee sufficient realized trade count. In October train the bound is 32 (Tokyo/London/New York: 6/13/13), and in validation it is only 24 (6/9/9) for all three ranges; even a perfect PF could not meet the existing aggregate minimum of 30. September's previous actual validation counts were 22/22/21, also insufficient. Before assessing a future independent holdout, preflight appropriate coverage without evaluating trade outcomes and allocate a sufficient window in advance. The aggregate gate is not a separate 30-trade minimum per session, and none was lowered. No financing, margin or broker execution realism added. Forty regression tests passed (including 9 ORB tests); no strategy or live changes.
