@@ -30,6 +30,41 @@ class Config:
     commission_eur: float = .01
     starting_balance: float = 100.0
 
+def _session_windows(bars):
+    lookup = {b.timestamp: b for b in bars}
+    sessions = []
+    for name, zone, hour, minute in SESSIONS:
+        tz = ZoneInfo(zone)
+        for day in sorted({b.timestamp.astimezone(tz).date() for b in bars}):
+            start = datetime(day.year, day.month, day.day, hour, minute, tzinfo=tz).astimezone(timezone.utc)
+            if start >= bars[0].timestamp and start + 16 * BAR <= bars[-1].timestamp + BAR:
+                sessions.append((start, name))
+    return lookup, sessions
+
+def preflight(bars, range_minutes):
+    """Coverage-only upper bound; no signals, PF, or trade outcomes evaluated."""
+    bars = _valid_bars(bars)
+    if range_minutes not in VARIANTS:
+        raise ValueError("unregistered range variant")
+    if any(b.timestamp.minute % 15 or b.timestamp.second or b.timestamp.microsecond for b in bars):
+        raise ValueError("expected UTC-aligned 15-minute bars")
+    lookup, sessions = _session_windows(bars)
+    return _coverage(lookup, sessions, range_minutes // 15)
+
+def _coverage(lookup, sessions, n):
+    coverage = {name: {"bounded_windows": 0, "eligible_windows": 0} for name, *_ in SESSIONS}
+    for start, name in sessions:
+        coverage[name]["bounded_windows"] += 1
+        slots = [lookup.get(start + j * BAR) for j in range(n+2)]
+        if any(b is None for b in slots):
+            continue
+        if max(b.high for b in slots[:n]) > min(b.low for b in slots[:n]):
+            coverage[name]["eligible_windows"] += 1
+    maximum = sum(v["eligible_windows"] for v in coverage.values())
+    return {"per_session": coverage, "maximum_possible_trades": maximum,
+            "aggregate_minimum_trades": MIN_TRADES,
+            "minimum_possible": maximum >= MIN_TRADES}
+
 def simulate(bars, range_minutes, config=Config()):
     """Close-confirmed breakout, first subsequent open; fixed nominal 2R target.
     One attempt per session, 4h window. Both directions are hypothetical price
@@ -48,15 +83,8 @@ def simulate(bars, range_minutes, config=Config()):
     adverse = c.spread_usd / 2 + c.slippage_usd
     if not math.isfinite(adverse) or any(b.low <= adverse for b in bars):
         raise ValueError("invalid cost-adjusted price")
-    lookup = {b.timestamp: b for b in bars}
+    lookup, sessions = _session_windows(bars)
     n = range_minutes // 15
-    sessions = []
-    for name, zone, hour, minute in SESSIONS:
-        tz = ZoneInfo(zone)
-        for day in sorted({b.timestamp.astimezone(tz).date() for b in bars}):
-            start = datetime(day.year, day.month, day.day, hour, minute, tzinfo=tz).astimezone(timezone.utc)
-            if start >= bars[0].timestamp and start + 16 * BAR <= bars[-1].timestamp + BAR:
-                sessions.append((start, name))
     trades, incomplete, attempted = [], 0, 0
     for start, name in sorted(sessions):
         slots = [lookup.get(start + j * BAR) for j in range(16)]
@@ -122,7 +150,9 @@ def simulate(bars, range_minutes, config=Config()):
             exit_price = exit_mid - side * adverse
             pnl = side * (exit_price - entry) * c.quantity_oz * rate - 2*c.commission_eur
             nominal_risk_eur = risk * c.quantity_oz * nxt.eur_per_usd_open
-            vals = (pnl, nominal_risk_eur, pnl/nominal_risk_eur)
+            gross = side * (exit_mid - mid) * c.quantity_oz * rate
+            modeled_cost = 2 * adverse * c.quantity_oz * rate + 2*c.commission_eur
+            vals = (pnl, gross, modeled_cost, nominal_risk_eur, pnl/nominal_risk_eur)
             if not all(map(math.isfinite, vals)):
                 raise ValueError("nonfinite result")
             trades.append({
@@ -130,6 +160,7 @@ def simulate(bars, range_minutes, config=Config()):
                 "entry": nxt.timestamp.isoformat(), "exit": exit_bar.timestamp.isoformat(),
                 "direction": "long" if side == 1 else "short",
                 "exit_reason": reason, "pnl_eur": pnl,
+                "before_cost_pnl_eur": gross, "modeled_cost_eur": modeled_cost,
                 "nominal_rrr": 2.0, "net_r": pnl/nominal_risk_eur,
             })
             break # first attempt only
@@ -150,9 +181,15 @@ def simulate(bars, range_minutes, config=Config()):
         gains = math.fsum(t["pnl_eur"] for t in subset if t["pnl_eur"] > 0)
         losses = -math.fsum(t["pnl_eur"] for t in subset if t["pnl_eur"] < 0)
         per_session[name] = {"trade_count": len(subset), "net_pnl": gains-losses,
+                             "before_cost_pnl_eur": math.fsum(t["before_cost_pnl_eur"] for t in subset),
+                             "modeled_cost_eur": math.fsum(t["modeled_cost_eur"] for t in subset),
                              "profit_factor": gains/losses if losses > 0 else None}
-    return {"per_session": per_session, "range_minutes": range_minutes, "config": asdict(c), "trade_count": len(trades),
+    return {"preflight": _coverage(lookup, sessions, n), "per_session": per_session, "range_minutes": range_minutes, "config": asdict(c), "trade_count": len(trades),
+            # Legacy fields sum NET winning/losing trades, not before-cost P&L.
             "gross_profit_eur": profit, "gross_loss_eur": loss, "profit_factor": pf,
+            "net_winning_pnl_eur": profit, "net_losing_pnl_abs_eur": loss,
+            "before_cost_pnl_eur": math.fsum(t["before_cost_pnl_eur"] for t in trades),
+            "modeled_cost_eur": math.fsum(t["modeled_cost_eur"] for t in trades),
             "net_pnl": profit-loss, "ending_balance": cash, "closed_trade_drawdown_pct": dd,
             "mean_net_r": math.fsum(t["net_r"] for t in trades)/len(trades) if trades else None,
             "incomplete_sessions": incomplete, "attempted_sessions": attempted, "trades": trades}
@@ -191,7 +228,9 @@ def develop(bars, config=Config()):
                          "Nominal reward/risk is 2, realized net R varies through costs, gaps and timed exit.",
                          "FX open proxy for intrabar exit; P&L converts price difference at exit FX.",
                          "Missing bars are not filled; conservative proxy for gaps is not a bound on real loss.",
-                         "Development sample must exclude any reserved holdout."]}
+                         "Development sample must exclude any reserved holdout.",
+                         "Preflight counts possible sessions, not actual trades; 30-trade gate is aggregate.",
+                         "Before-cost P&L uses the same simulated trade path and exit FX; not a separate zero-cost simulation."]}
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
