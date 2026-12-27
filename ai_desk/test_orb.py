@@ -47,6 +47,35 @@ class Tests(unittest.TestCase):
         r=m.simulate(bars(datetime(2026,1,5,0,tzinfo=timezone.utc),dual=False),15,m.Config(1,1,.1,.01))
         self.assertAlmostEqual(r["net_pnl"],10.78)
         self.assertAlmostEqual(r["mean_net_r"],10.78/6)
+        self.assertAlmostEqual(r["before_cost_pnl_eur"],12)
+        self.assertAlmostEqual(r["modeled_cost_eur"],1.22)
+        self.assertAlmostEqual(r["gross_profit_eur"],10.78)
+        self.assertEqual(r["gross_profit_eur"],r["net_winning_pnl_eur"])
+        self.assertAlmostEqual(r["per_session"]["Tokyo"]["before_cost_pnl_eur"],12)
+        self.assertAlmostEqual(r["per_session"]["Tokyo"]["modeled_cost_eur"],1.22)
+        self.assertAlmostEqual(r["trades"][0]["before_cost_pnl_eur"]-r["trades"][0]["modeled_cost_eur"],r["trades"][0]["pnl_eur"])
+
+    def test_preflight(self):
+        rows=bars(datetime(2026,1,5,0,tzinfo=timezone.utc))
+        p=m.preflight(rows,15)
+        self.assertEqual(p["maximum_possible_trades"],1)
+        self.assertFalse(p["minimum_possible"])
+        self.assertEqual(p["per_session"]["Tokyo"]["eligible_windows"],1)
+        self.assertEqual(m.simulate(rows,15)["preflight"],p)
+        gap=bars(datetime(2026,1,5,0,tzinfo=timezone.utc),missing=2)
+        self.assertEqual(m.preflight(gap,15)["maximum_possible_trades"],0)
+
+    def test_preflight_upper_bound_no_signals(self):
+        rows=[Bar(datetime(2026,1,5,0,tzinfo=timezone.utc)+timedelta(minutes=15*j),100,103,98,100,1,1) for j in range(16)]
+        self.assertEqual(m.preflight(rows,15)["maximum_possible_trades"],1)
+        self.assertEqual(m.simulate(rows,15)["trade_count"],0)
+
+    def test_loss_accounting(self):
+        r=m.simulate(bars(datetime(2026,1,5,0,tzinfo=timezone.utc)),15,m.Config(1,1,.1,.01))
+        self.assertAlmostEqual(r["before_cost_pnl_eur"],-6)
+        self.assertAlmostEqual(r["modeled_cost_eur"],1.22)
+        self.assertAlmostEqual(r["net_pnl"],-7.22)
+        self.assertEqual(r["gross_loss_eur"],r["net_losing_pnl_abs_eur"])
 
 if __name__ == "__main__":
     unittest.main()
