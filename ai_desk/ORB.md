@@ -95,3 +95,13 @@ Session results below use tuples **(trade count, net PF, before-cost EUR, cost d
 | 60m val | 7, 0.5529, -0.0867, 0.2123, -0.2990 | 13, 0.5770, +0.0591, 0.3945, -0.3355 | 18, 0.3793, -0.9148, 0.5461, -1.4608 |
 
 All three rejected: despite sufficient aggregate sample count, all fail train net/PF gates, and no validation reaches PF 2.0. The small positive 15m validation net does not establish a robust edge; Tokyo's eight validation trades are especially limited. `selected_minutes=null`, `holdout_evaluated=false`. All 40 regression tests independently passed on the frozen head, loading exact GitHub source into memory (read-only filesystem). No raw/processed data stored or committed. No broker-specific cost/contract/margin verification, no claimed live profitability, no changes to production, and no trade recommendation. Further testing needs a genuinely fresh later disjoint holdout after separately selecting/fixing a candidate; July/August are now seen development data.
+
+## Coverage-first development fast path (1 January 2027)
+
+Optional `--coverage-first` on the existing CLI (or `develop(bars, config, coverage_first=True)`) runs coverage preflight for both chronological development folds before scoring each candidate. When either fold cannot reach the aggregate 30-trade minimum, neither fold is simulated: the candidate has `status: not_scored`, `reason: insufficient_possible_trades`, `insufficient_folds`, both `train.preflight` and `validation.preflight` coverage reports, and `passed: false`; no P&L, PF or other scored metrics are fabricated. At 30 or more possible trades in both folds, actual simulations and the unchanged trade-count, net P&L, PF and drawdown gates still apply. The eligible-window count is an upper bound, not a prediction. No holdout is used. Without the flag, the original diagnostic behavior and report schema are unchanged.
+
+```sh
+python -m ai_desk.orb development.csv --quantity-oz 0.01 --spread-usd 1.00 --slippage-usd 0.10 --commission-eur 0.01 --coverage-first
+```
+
+Synthetic regression checks cover caps 29/30, call counts, the unchanged diagnostic mode and CLI routing. No historical sample was re-scored for this change.
