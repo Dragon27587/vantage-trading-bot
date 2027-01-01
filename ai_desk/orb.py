@@ -65,6 +65,17 @@ def _coverage(lookup, sessions, n):
             "aggregate_minimum_trades": MIN_TRADES,
             "minimum_possible": maximum >= MIN_TRADES}
 
+def _validated_config(bars, config):
+    c = Config(_number(config.quantity_oz, "quantity"),
+               _number(config.spread_usd, "spread", False),
+               _number(config.slippage_usd, "slippage", False),
+               _number(config.commission_eur, "commission", False),
+               _number(config.starting_balance, "starting_balance"))
+    adverse = c.spread_usd / 2 + c.slippage_usd
+    if not math.isfinite(adverse) or any(b.low <= adverse for b in bars):
+        raise ValueError("invalid cost-adjusted price")
+    return c
+
 def simulate(bars, range_minutes, config=Config()):
     """Close-confirmed breakout, first subsequent open; fixed nominal 2R target.
     One attempt per session, 4h window. Both directions are hypothetical price
@@ -75,14 +86,8 @@ def simulate(bars, range_minutes, config=Config()):
         raise ValueError("unregistered range variant")
     if any(b.timestamp.minute % 15 or b.timestamp.second or b.timestamp.microsecond for b in bars):
         raise ValueError("expected UTC-aligned 15-minute bars")
-    c = Config(_number(config.quantity_oz, "quantity"),
-               _number(config.spread_usd, "spread", False),
-               _number(config.slippage_usd, "slippage", False),
-               _number(config.commission_eur, "commission", False),
-               _number(config.starting_balance, "starting_balance"))
+    c = _validated_config(bars, config)
     adverse = c.spread_usd / 2 + c.slippage_usd
-    if not math.isfinite(adverse) or any(b.low <= adverse for b in bars):
-        raise ValueError("invalid cost-adjusted price")
     lookup, sessions = _session_windows(bars)
     n = range_minutes // 15
     trades, incomplete, attempted = [], 0, 0
@@ -199,18 +204,36 @@ def passes(report):
             and report["profit_factor"] is not None and report["profit_factor"] >= MIN_PF
             and report["closed_trade_drawdown_pct"] <= MAX_DRAWDOWN)
 
-def develop(bars, config=Config()):
+def develop(bars, config=Config(), *, coverage_first=False):
     """Chronological 60/40 development split; never evaluates an external holdout.
     Caller must provide development dates only. Model choice by validation PF.
+    Opt-in coverage_first skips all scoring for variants that cannot reach the
+    aggregate minimum in either fold; it does not change the actual gates.
     """
     bars = _valid_bars(bars)
     boundary = int(len(bars) * .60)
     if not 0 < boundary < len(bars):
         raise ValueError("insufficient development bars")
+    if coverage_first:
+        _validated_config(bars, config)
     def short(report):
         return {k:v for k,v in report.items() if k != "trades"}
     candidates = []
     for minutes in VARIANTS:
+        if coverage_first:
+            coverage = {"train": preflight(bars[:boundary], minutes),
+                        "validation": preflight(bars[boundary:], minutes)}
+            insufficient = [fold for fold, counts in coverage.items()
+                            if not counts["minimum_possible"]]
+            if insufficient:
+                candidates.append({"range_minutes": minutes,
+                                   "status": "not_scored",
+                                   "reason": "insufficient_possible_trades",
+                                   "insufficient_folds": insufficient,
+                                   "train": {"preflight": coverage["train"]},
+                                   "validation": {"preflight": coverage["validation"]},
+                                   "passed": False})
+                continue
         train = simulate(bars[:boundary], minutes, config)
         validation = simulate(bars[boundary:], minutes, config)
         candidates.append({"range_minutes": minutes, "train": short(train),
@@ -239,8 +262,11 @@ def main(argv=None):
     p.add_argument("--spread-usd", type=float, required=True)
     p.add_argument("--slippage-usd", type=float, required=True)
     p.add_argument("--commission-eur", type=float, required=True)
+    p.add_argument("--coverage-first", action="store_true",
+                   help="skip scoring variants that cannot meet the minimum trade count in both development folds")
     a = p.parse_args(argv)
-    report = develop(load_csv(a.csv), Config(a.quantity_oz, a.spread_usd,a.slippage_usd,a.commission_eur))
+    report = develop(load_csv(a.csv), Config(a.quantity_oz, a.spread_usd,a.slippage_usd,a.commission_eur),
+                     coverage_first=a.coverage_first)
     report["input_sha256"] = hashlib.sha256(a.csv.read_bytes()).hexdigest()
     print(json.dumps(report, allow_nan=False,indent=2))
     return 0
