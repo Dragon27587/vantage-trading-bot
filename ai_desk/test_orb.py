@@ -1,4 +1,8 @@
 import unittest
+import io
+import json
+from contextlib import redirect_stdout
+from unittest.mock import patch
 from datetime import datetime, timedelta, timezone
 from ai_desk.backtest import Bar
 from ai_desk import orb as m
@@ -76,6 +80,71 @@ class Tests(unittest.TestCase):
         self.assertAlmostEqual(r["modeled_cost_eur"],1.22)
         self.assertAlmostEqual(r["net_pnl"],-7.22)
         self.assertEqual(r["gross_loss_eur"],r["net_losing_pnl_abs_eur"])
+
+    def test_coverage_first_cap29_skips_both_folds(self):
+        rows=bars(datetime(2026,1,5,0,tzinfo=timezone.utc))
+        eligible={"maximum_possible_trades":30,"minimum_possible":True}
+        impossible={"maximum_possible_trades":29,"minimum_possible":False}
+        with patch.object(m,"preflight",side_effect=[eligible,impossible]*3) as pre, \
+             patch.object(m,"simulate") as sim:
+            report=m.develop(rows,coverage_first=True)
+        self.assertEqual(pre.call_count,6)
+        self.assertEqual(pre.call_args_list[0].args[0],rows[:9])
+        self.assertEqual(pre.call_args_list[1].args[0],rows[9:])
+        sim.assert_not_called()
+        self.assertFalse(report["holdout_evaluated"])
+        self.assertIsNone(report["selected_minutes"])
+        for c in report["candidates"]:
+            self.assertEqual(c["status"],"not_scored")
+            self.assertEqual(c["reason"],"insufficient_possible_trades")
+            self.assertEqual(c["insufficient_folds"],["validation"])
+            self.assertEqual(c["train"],{"preflight":eligible})
+            self.assertEqual(c["validation"],{"preflight":impossible})
+            self.assertFalse(c["passed"])
+
+    def test_coverage_first_cap30_scores_but_still_applies_gates(self):
+        rows=bars(datetime(2026,1,5,0,tzinfo=timezone.utc))
+        eligible={"maximum_possible_trades":30,"minimum_possible":True}
+        fail={"trade_count":29,"net_pnl":1,"profit_factor":3,
+              "closed_trade_drawdown_pct":1}
+        with patch.object(m,"preflight",return_value=eligible) as pre, \
+             patch.object(m,"simulate",return_value=fail) as sim:
+            report=m.develop(rows,coverage_first=True)
+        self.assertEqual(pre.call_count,6)
+        self.assertEqual(sim.call_count,6)
+        self.assertEqual(sim.call_args_list[0].args[:2],(rows[:9],15))
+        self.assertEqual(sim.call_args_list[1].args[:2],(rows[9:],15))
+        self.assertIsNone(report["selected_minutes"])
+        self.assertTrue(all(not c["passed"] for c in report["candidates"]))
+        self.assertTrue(all(c["train"]==fail for c in report["candidates"]))
+
+    def test_coverage_first_real_data_and_legacy_default(self):
+        rows=bars(datetime(2026,1,5,0,tzinfo=timezone.utc))
+        with patch.object(m,"preflight",side_effect=AssertionError("unexpected preflight")):
+            old=m.develop(rows)
+            self.assertEqual(old,m.develop(rows,coverage_first=False))
+        self.assertTrue(all("trade_count" in c["train"] for c in old["candidates"]))
+        with patch.object(m,"simulate",side_effect=AssertionError("unexpected simulation")):
+            fast=m.develop(rows,coverage_first=True)
+        self.assertTrue(all(c["status"]=="not_scored" for c in fast["candidates"]))
+        self.assertEqual(fast["validation_start"],old["validation_start"])
+        self.assertEqual(fast["train_end"],old["train_end"])
+        with self.assertRaises(ValueError):
+            m.develop(rows,m.Config(quantity_oz=-1),coverage_first=True)
+
+    def test_cli_coverage_first_opt_in(self):
+        rows=bars(datetime(2026,1,5,0,tzinfo=timezone.utc))
+        args=["synthetic.csv","--quantity-oz","0.01","--spread-usd","1",
+              "--slippage-usd","0.1","--commission-eur","0.01"]
+        for flag in [[],["--coverage-first"]]:
+            stream=io.StringIO()
+            with patch.object(m,"load_csv",return_value=rows), \
+                 patch.object(m.Path,"read_bytes",return_value=b"synthetic"), \
+                 redirect_stdout(stream):
+                self.assertEqual(m.main(args+flag),0)
+            report=json.loads(stream.getvalue())
+            self.assertIn("input_sha256",report)
+            self.assertEqual("status" in report["candidates"][0],bool(flag))
 
 if __name__ == "__main__":
     unittest.main()
